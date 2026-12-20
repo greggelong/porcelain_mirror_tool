@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Porcelain Brightness Mirror – Print Maker</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #faf0e6; color: #1c284b; display: flex; min-height: 100vh; }
+  aside { width: 340px; flex: none; padding: 16px; background: #fff8f0; border-right: 1px solid #e3d3c0; overflow-y: auto; height: 100vh; position: sticky; top: 0; }
+  main { flex: 1; padding: 16px; min-width: 0; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 18px 0 6px; color: #5b6a99; }
+  p.small, .small { font-size: 12px; color: #5b6a99; line-height: 1.4; }
+  label { display: block; font-size: 13px; margin: 8px 0 2px; }
+  .row { display: flex; gap: 8px; }
+  .row > div { flex: 1; }
+  input[type=number], input[type=color], select { width: 100%; padding: 5px 6px; font-size: 13px; border: 1px solid #c9b8a4; border-radius: 5px; background: #fff; }
+  input[type=color] { height: 30px; padding: 2px; }
+  input[type=range] { width: 100%; }
+  .val { float: right; color: #5b6a99; font-variant-numeric: tabular-nums; }
+  button { background: #1c284b; color: #faf0e6; border: 0; border-radius: 6px; padding: 9px 12px; font-size: 14px; cursor: pointer; }
+  button:hover { background: #2b3b6b; }
+  button.secondary { background: #e8dccb; color: #1c284b; }
+  button:disabled { opacity: .5; cursor: default; }
+  #drop { border: 2px dashed #b9a78f; border-radius: 8px; padding: 14px; text-align: center; font-size: 13px; cursor: pointer; background: #fff; }
+  #drop.over { background: #efe3d0; }
+  #info { background: #fff; border: 1px solid #e3d3c0; border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.6; margin-bottom: 12px; }
+  #preview { width: 100%; height: auto; display: block; background: #fff; border: 1px solid #d9c9b4; }
+  #panels { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  #panels button { padding: 5px 9px; font-size: 12px; }
+  #msg { margin-top: 10px; font-size: 13px; min-height: 18px; }
+  #msg.err { color: #b3261e; }
+  .check { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
+  @media (max-width: 800px) { body { flex-direction: column; } aside { width: 100%; height: auto; position: static; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Porcelain Brightness Mirror</h1>
+  <p class="small">Turns any photo into a mosaic of real Jingdezhen porcelain pieces, sized for a wall print and exported as numbered panels.</p>
+
+  <h2>1. Image</h2>
+  <div id="drop">Click or drop an image here<br><span class="small">JPG / PNG / WebP</span></div>
+  <input type="file" id="file" accept="image/*" hidden />
+
+  <h2>2. Wall size</h2>
+  <div class="row">
+    <div><label>Width (cm)</label><input type="number" id="wallW" value="644" min="10" step="1"></div>
+    <div><label>Height (cm)</label><input type="number" id="wallH" value="278" min="10" step="1"></div>
+  </div>
+  <div class="row">
+    <div><label>Tile size (cm)</label><input type="number" id="tileCm" value="4" min="0.5" step="0.5"></div>
+    <div><label>Print DPI</label><input type="number" id="dpi" value="75" min="20" max="300" step="5"></div>
+  </div>
+  <p class="small">Smaller tiles = more detail (faces read better) but a smaller piece of porcelain on the wall. The final size is rounded to whole tiles.</p>
+
+  <h2>3. Crop</h2>
+  <label>Zoom <span class="val" id="zoomV">1.0×</span></label>
+  <input type="range" id="zoom" min="1" max="4" step="0.05" value="1">
+  <label>Move left / right <span class="val" id="offXV">0</span></label>
+  <input type="range" id="offX" min="-1" max="1" step="0.02" value="0">
+  <label>Move up / down <span class="val" id="offYV">0</span></label>
+  <input type="range" id="offY" min="-1" max="1" step="0.02" value="0">
+
+  <h2>4. Tone</h2>
+  <label>Brightness <span class="val" id="briV">0</span></label>
+  <input type="range" id="bri" min="-100" max="100" step="1" value="0">
+  <label>Contrast <span class="val" id="conV">1.0</span></label>
+  <input type="range" id="con" min="0.4" max="2.5" step="0.05" value="1">
+  <label>Use all pieces evenly <span class="val" id="eqV">60%</span></label>
+  <input type="range" id="eq" min="0" max="100" step="5" value="60">
+  <label>Piece size in tile <span class="val" id="fillV">92%</span></label>
+  <input type="range" id="fill" min="50" max="100" step="1" value="92">
+  <div class="check"><input type="checkbox" id="inv"><label for="inv" style="margin:0">Invert (light areas get dark pieces)</label></div>
+  <label>Background colour</label>
+  <input type="color" id="bg" value="#faf0e6">
+
+  <h2>5. Export</h2>
+  <div class="row">
+    <div><label>Max panel side (px)</label><input type="number" id="maxSide" value="6000" min="1000" max="16000" step="500"></div>
+    <div><label>Format</label><select id="fmt"><option value="jpeg">JPEG</option><option value="png">PNG</option></select></div>
+  </div>
+  <p class="small">Large walls are split into panels on tile boundaries. iPads/phones need a smaller panel side (about 3000).</p>
+  <div style="margin-top:10px"><button id="exportAll" disabled>Download all panels</button></div>
+  <div style="margin-top:8px"><button id="exportPrev" class="secondary" disabled>Download small preview</button></div>
+</aside>
+<main>
+  <div id="info">Load an image to begin.</div>
+  <canvas id="preview" width="800" height="400"></canvas>
+  <div id="msg"></div>
+  <div id="panels"></div>
+</main>
+
+<script>
+// ---------------------------------------------------------------
+// PORCELAIN PIECES: put these image files in the "tiles" folder.
+// Order does not matter: pieces are sorted by brightness automatically.
+// Transparent PNG cut-outs work best (background removed).
+// ---------------------------------------------------------------
+const PIECES = [
+  "tiles/p01_black_jar.png",
+  "tiles/p02_jug.png",
+  "tiles/p03_round_flask.png",
+  "tiles/p04_barber_basin.png",
+  "tiles/p05_bw_bowl.png",
+  "tiles/p06_moon_flask.png",
+  "tiles/p07_brush_rest.png",
+  "tiles/p08_coffee_pot.png",
+  "tiles/p09_bottle.png",
+  "tiles/p10_sprinkler.png"
+];
+
+const $ = (id) => document.getElementById(id);
+const preview = $("preview"), pctx = preview.getContext("2d");
+const msg = $("msg");
+let source = null;          // HTMLImageElement of the user's photo
+let pieces = [];            // trimmed piece canvases (full resolution)
+let order = [];             // piece indices sorted dark -> light
+let state = null;           // current computed grid + settings
+let timer = null;
+
+function say(t, err) { msg.textContent = t || ""; msg.className = err ? "err" : ""; }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const hexToRgb = (h) => [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+
+function loadImage(src) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Could not load " + src)); i.src = src; });
+}
+
+// Trim transparent borders of a piece
+function trim(img) {
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let xx = 0; xx < c.width; xx++) {
+    if (d[(y * c.width + xx) * 4 + 3] > 20) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = c.width - 1; y1 = c.height - 1; }
+  const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+  o.getContext("2d").drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o;
+}
+
+// High quality downscale by repeated halving
+function resizeCanvas(src, w, h) {
+  let cur = src;
+  while (cur.width / 2 > w && cur.height / 2 > h) {
+    const n = document.createElement("canvas");
+    n.width = Math.max(1, Math.floor(cur.width / 2)); n.height = Math.max(1, Math.floor(cur.height / 2));
+    const x = n.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(cur, 0, 0, n.width, n.height);
+    cur = n;
+  }
+  const o = document.createElement("canvas"); o.width = Math.max(1, Math.round(w)); o.height = Math.max(1, Math.round(h));
+  const x = o.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(cur, 0, 0, o.width, o.height);
+  return o;
+}
+
+function makeTile(piece, T, fill, bg) {
+  const s = (T * fill) / Math.max(piece.width, piece.height);
+  const w = Math.max(1, Math.round(piece.width * s)), h = Math.max(1, Math.round(piece.height * s));
+  const small = resizeCanvas(piece, w, h);
+  const t = document.createElement("canvas"); t.width = T; t.height = T;
+  const x = t.getContext("2d");
+  x.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`; x.fillRect(0, 0, T, T);
+  x.drawImage(small, Math.round((T - w) / 2), Math.round((T - h) / 2));
+  return t;
+}
+
+function meanLum(canvas) {
+  const d = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height).data;
+  let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  return s / (d.length / 4);
+}
+
+async function loadPieces() {
+  say("Loading porcelain pieces…");
+  const imgs = [];
+  for (const p of PIECES) {
+    try { imgs.push(await loadImage(p)); }
+    catch (e) { say("Missing porcelain file: " + p + " (check the tiles folder, and run from a web server, not file://)", true); throw e; }
+  }
+  pieces = imgs.map(trim);
+  // sort by brightness of a reference tile on the cream background
+  const ref = [0.299*250 + 0.587*240 + 0.114*230];
+  const lums = pieces.map((p) => meanLum(makeTile(p, 64, 0.92, [250, 240, 230])));
+  order = lums.map((l, i) => [l, i]).sort((a, b) => a[0] - b[0]).map((a) => a[1]);
+  say("");
+}
+
+function readSettings() {
+  return {
+    wallW: +$("wallW").value, wallH: +$("wallH").value, tileCm: +$("tileCm").value, dpi: +$("dpi").value,
+    zoom: +$("zoom").value, offX: +$("offX").value, offY: +$("offY").value,
+    bri: +$("bri").value, con: +$("con").value, eq: +$("eq").value / 100, fill: +$("fill").value / 100,
+    inv: $("inv").checked, bg: hexToRgb($("bg").value), maxSide: +$("maxSide").value
+  };
+}
+
+function computeGrid() {
+  const s = readSettings();
+  const cols = Math.max(2, Math.round(s.wallW / s.tileCm));
+  const rows = Math.max(2, Math.round(s.wallH / s.tileCm));
+  const T = Math.max(8, Math.round((s.tileCm / 2.54) * s.dpi));
+  // crop the photo to the grid's aspect ratio
+  const A = cols / rows, iw = source.naturalWidth, ih = source.naturalHeight;
+  let cw, ch;
+  if (iw / ih > A) { ch = ih; cw = ih * A; } else { cw = iw; ch = iw / A; }
+  cw /= s.zoom; ch /= s.zoom;
+  const cx = iw / 2 + s.offX * (iw - cw) / 2, cy = ih / 2 + s.offY * (ih - ch) / 2;
+  const sx = clamp(cx - cw / 2, 0, iw - cw), sy = clamp(cy - ch / 2, 0, ih - ch);
+  // downscale crop to cols x rows
+  const full = document.createElement("canvas"); full.width = Math.round(cw); full.height = Math.round(ch);
+  const fx = full.getContext("2d"); fx.imageSmoothingQuality = "high"; fx.drawImage(source, sx, sy, cw, ch, 0, 0, full.width, full.height);
+  const small = resizeCanvas(full, cols, rows);
+  const d = small.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, cols, rows).data;
+  const n = cols * rows, g = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let l = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    g[i] = clamp((l - 128) * s.con + 128 + s.bri, 0, 255);
+  }
+  // raw: stretch between 1st and 99th percentile
+  const sorted = Float32Array.from(g).sort();
+  const lo = sorted[Math.floor(n * 0.01)], hi = sorted[Math.floor(n * 0.99)];
+  const idxs = Array.from({ length: n }, (_, i) => i).sort((a, b) => g[a] - g[b]);
+  const rank = new Float32Array(n); idxs.forEach((id, r) => { rank[id] = r / (n - 1); });
+  const k = pieces.length, grid = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const raw = clamp((g[i] - lo) / Math.max(1, hi - lo), 0, 1);
+    let v = s.eq * rank[i] + (1 - s.eq) * raw;
+    if (s.inv) v = 1 - v;
+    grid[i] = order[clamp(Math.floor(v * k), 0, k - 1)];
+  }
+  return { s, cols, rows, T, grid };
+}
+
+function tileSet(T, s) { return pieces.map((p) => makeTile(p, T, s.fill, s.bg)); }
+
+function drawRegion(ctx, tiles, st, T, c0, c1, r0, r1) {
+  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
+    ctx.drawImage(tiles[st.grid[r * st.cols + c]], (c - c0) * T, (r - r0) * T);
+  }
+}
+
+function panelLayout(st) {
+  const { cols, rows, T, s } = st;
+  const perX = Math.max(1, Math.floor(s.maxSide / T)), perY = Math.max(1, Math.floor(s.maxSide / T));
+  const nx = Math.ceil(cols / perX), ny = Math.ceil(rows / perY);
+  const cpp = Math.ceil(cols / nx), rpp = Math.ceil(rows / ny);
+  const list = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const c0 = i * cpp, c1 = Math.min(cols, c0 + cpp), r0 = j * rpp, r1 = Math.min(rows, r0 + rpp);
+    list.push({ i, j, c0, c1, r0, r1, name: `mirror_row${String(j + 1).padStart(2, "0")}_col${String(i + 1).padStart(2, "0")}` });
+  }
+  return { nx, ny, list };
+}
+
+function refresh() {
+  if (!source || !pieces.length) return;
+  try {
+    $("zoomV").textContent = (+$("zoom").value).toFixed(1) + "×";
+    $("offXV").textContent = $("offX").value; $("offYV").textContent = $("offY").value;
+    $("briV").textContent = $("bri").value; $("conV").textContent = (+$("con").value).toFixed(1);
+    $("eqV").textContent = $("eq").value + "%"; $("fillV").textContent = $("fill").value + "%";
+    state = computeGrid();
+    const { cols, rows, T, s } = state;
+    // preview
+    const Tp = Math.max(6, Math.round(1800 / cols));
+    preview.width = cols * Tp; preview.height = rows * Tp;
+    drawRegion(pctx, tileSet(Tp, s), state, Tp, 0, cols, 0, rows);
+    // info
+    const lay = panelLayout(state);
+    const pw = cols * T, ph = rows * T;
+    const wcm = (cols * s.tileCm).toFixed(1), hcm = (rows * s.tileCm).toFixed(1);
+    $("info").innerHTML =
+      `<b>${cols} × ${rows}</b> tiles = ${(cols * rows).toLocaleString()} pieces<br>` +
+      `Print size: <b>${wcm} × ${hcm} cm</b> (${(wcm/100).toFixed(2)} × ${(hcm/100).toFixed(2)} m)<br>` +
+      `Image: <b>${pw.toLocaleString()} × ${ph.toLocaleString()} px</b> at ${s.dpi} dpi (${((pw*ph)/1e6).toFixed(0)} megapixels)<br>` +
+      `Panels: <b>${lay.nx} × ${lay.ny} = ${lay.list.length}</b>` +
+      (lay.list.length ? ` (largest ${(Math.ceil(cols/lay.nx)*T).toLocaleString()} × ${(Math.ceil(rows/lay.ny)*T).toLocaleString()} px)` : "");
+    const box = $("panels"); box.innerHTML = "";
+    lay.list.forEach((p) => {
+      const b = document.createElement("button"); b.className = "secondary";
+      b.textContent = `Row ${p.j + 1} · Col ${p.i + 1}`; b.onclick = () => exportPanel(p); box.appendChild(b);
+    });
+    $("exportAll").disabled = false; $("exportPrev").disabled = false;
+    say("");
+  } catch (e) { say("Error: " + e.message, true); console.error(e); }
+}
+function schedule() { clearTimeout(timer); timer = setTimeout(refresh, 120); }
+
+function download(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function renderPanelBlob(st, tiles, p) {
+  const T = st.T, c = document.createElement("canvas");
+  c.width = (p.c1 - p.c0) * T; c.height = (p.r1 - p.r0) * T;
+  const x = c.getContext("2d");
+  if (!x) throw new Error("Browser cannot make a canvas this large. Lower 'Max panel side'.");
+  drawRegion(x, tiles, st, T, p.c0, p.c1, p.r0, p.r1);
+  const fmt = $("fmt").value;
+  return new Promise((res, rej) => c.toBlob((b) => b ? res(b) : rej(new Error("Panel too large for this browser. Lower 'Max panel side'.")), "image/" + fmt, 0.92));
+}
+
+let cachedTiles = null, cachedKey = "";
+function exportTiles(st) {
+  const key = st.T + "|" + st.s.fill + "|" + st.s.bg.join(",");
+  if (key !== cachedKey) { cachedTiles = tileSet(st.T, st.s); cachedKey = key; }
+  return cachedTiles;
+}
+
+async function exportPanel(p) {
+  try {
+    say(`Rendering ${p.name}…`);
+    const st = state, blob = await renderPanelBlob(st, exportTiles(st), p);
+    download(blob, p.name + "." + ($("fmt").value === "png" ? "png" : "jpg"));
+    say(`Saved ${p.name}`);
+  } catch (e) { say(e.message, true); }
+}
+
+async function exportAll() {
+  if (!state) return;
+  $("exportAll").disabled = true;
+  try {
+    const lay = panelLayout(state);
+    for (let k = 0; k < lay.list.length; k++) {
+      const p = lay.list[k];
+      say(`Rendering panel ${k + 1} of ${lay.list.length} (${p.name})…`);
+      await new Promise((r) => setTimeout(r, 30));
+      const blob = await renderPanelBlob(state, exportTiles(state), p);
+      download(blob, p.name + "." + ($("fmt").value === "png" ? "png" : "jpg"));
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    say(`Done. ${lay.list.length} panel(s) downloaded. If your browser blocked some, allow multiple downloads for this page and try again.`);
+  } catch (e) { say(e.message, true); }
+  $("exportAll").disabled = false;
+}
+
+function setSource(file) {
+  const url = URL.createObjectURL(file);
+  loadImage(url).then((img) => { source = img; $("drop").innerHTML = "<b>" + file.name.replace(/</g, "") + "</b><br><span class='small'>click to change</span>"; refresh(); })
+    .catch((e) => say(e.message, true));
+}
+
+// events
+$("drop").onclick = () => $("file").click();
+$("file").onchange = (e) => e.target.files[0] && setSource(e.target.files[0]);
+$("drop").ondragover = (e) => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = (e) => { e.preventDefault(); $("drop").classList.remove("over"); e.dataTransfer.files[0] && setSource(e.dataTransfer.files[0]); };
+["wallW","wallH","tileCm","dpi","zoom","offX","offY","bri","con","eq","fill","inv","bg","maxSide"].forEach((id) => $(id).addEventListener("input", schedule));
+$("exportAll").onclick = exportAll;
+$("exportPrev").onclick = () => preview.toBlob((b) => download(b, "mirror_preview.png"), "image/png");
+
+loadPieces().then(() => say("Ready. Load an image."), () => {});
+
+// test hook for automated checks
+window.__test = { setSourceImage: (img) => { source = img; refresh(); }, get state() { return state; }, order: () => order };
+</script>
+</body>
+</html>
